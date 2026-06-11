@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"> 
+<title>Corrida Contra os Germes</title>
+
+<style>
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:Arial,sans-serif;
+}
+
+body{
+background:#e8f5e9;
+overflow:hidden;
+}
+
+#startScreen,
+#questionScreen,
+#infoScreen,
+#gameOverScreen,
+#victoryScreen{
+position:absolute;
+top:0;
+left:0;
+width:100%;
+height:100%;
+display:flex;
+flex-direction:column;
+justify-content:center;
+align-items:center;
+background:rgba(255,255,255,0.97);
+z-index:10;
+padding:20px;
+text-align:center;
+}
+
+.hidden{
+display:none !important;
+}
+
+h1{
+color:#2e7d32;
+margin-bottom:20px;
+}
+
+button{
+padding:12px 20px;
+margin:8px;
+border:none;
+border-radius:8px;
+background:#2e7d32;
+color:white;
+font-size:16px;
+cursor:pointer;
+}
+
+button:hover{
+background:#1b5e20;
+}
+
+canvas{
+background:#9ccc65;
+display:block;
+margin:auto;
+}
+
+#hud{
+position:absolute;
+top:10px;
+left:10px;
+background:white;
+padding:10px;
+border-radius:10px;
+font-weight:bold;
+z-index:5;
+}
+
+.optionBtn{
+width:90%;
+max-width:400px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+❤️ Vidas: <span id="vidas">3</span><br>
+🚦 Semáforos: <span id="semaforos">0</span>/10
+</div>
+
+<div id="startScreen">
+<h1>🏁 Corrida Contra os Germes</h1>
+
+<p>
+Chegue primeiro à cozinha segura!
+Desvie dos germes causadores de doenças transmitidas por alimentos.
+</p>
+
+<br>
+
+<p>
+A cada semáforo você deverá responder uma pergunta.
+Acertou? Avança 2 semáforos.
+Errou? Perde uma vida.
+</p>
+
+<br>
+
+<button onclick="startGame()">Iniciar Jogo</button>
+</div>
+
+<div id="questionScreen" class="hidden">
+<h2 id="questionText"></h2>
+
+<button class="optionBtn" onclick="answer(0)" id="a"></button>
+<button class="optionBtn" onclick="answer(1)" id="b"></button>
+<button class="optionBtn" onclick="answer(2)" id="c"></button>
+<button class="optionBtn" onclick="answer(3)" id="d"></button>
+</div>
+
+<div id="infoScreen" class="hidden">
+<h2 id="infoTitle"></h2>
+<p id="infoText"></p>
+<br>
+<button onclick="closeInfo()">Continuar</button>
+</div>
+
+<div id="gameOverScreen" class="hidden">
+<h1>🦠 Os germes chegaram primeiro!</h1>
+<p>Você perdeu todas as vidas.</p>
+<br>
+<button onclick="location.reload()">Jogar Novamente</button>
+</div>
+
+<div id="victoryScreen" class="hidden">
+<h1>🎉 Parabéns!</h1>
+
+<p>
+Você chegou à cozinha segura e evitou a contaminação dos alimentos.
+</p>
+
+<br>
+
+<button onclick="location.reload()">Jogar Novamente</button>
+</div>
+
+<canvas id="gameCanvas" width="400" height="700"></canvas>
+
+<script>
+
+const canvas=document.getElementById("gameCanvas");
+const ctx=canvas.getContext("2d");
+
+let vidas=3;
+let semaforos=0;
+
+let player={
+x:170,
+y:600,
+w:60,
+h:80,
+speed:6
+};
+
+let obstacles=[];
+
+const germes=[
+{
+nome:"Salmonella",
+texto:"A Salmonella pode estar presente em ovos crus, aves e alimentos contaminados. Pode causar febre, vômitos e diarreia."
+},
+{
+nome:"E. coli",
+texto:"Algumas cepas de E. coli causam infecções intestinais graves. A higiene adequada ajuda na prevenção."
+},
+{
+nome:"Listeria",
+texto:"A Listeria pode crescer até mesmo sob refrigeração e representa risco para gestantes."
+},
+{
+nome:"Norovírus",
+texto:"O Norovírus é altamente contagioso e pode causar surtos de gastroenterite."
+},
+{
+nome:"Staphylococcus aureus",
+texto:"Pode contaminar alimentos pelas mãos dos manipuladores e produzir toxinas."
+}
+];
+
+const perguntas=[
+{
+q:"Qual a melhor forma de prevenir contaminação cruzada?",
+op:[
+"Usar a mesma faca para tudo",
+"Lavar as mãos e separar utensílios",
+"Deixar alimentos expostos",
+"Guardar carne pronta com carne crua"
+],
+c:1,
+e:"A contaminação cruzada ocorre quando microrganismos passam de um alimento para outro."
+},
+{
+q:"Qual bactéria é comum em ovos crus?",
+op:[
+"Salmonella",
+"Norovírus",
+"Listeria",
+"Rotavírus"
+],
+c:0,
+e:"A Salmonella está frequentemente associada a ovos crus e mal cozidos."
+},
+{
+q:"O que deve ser feito antes de manipular alimentos?",
+op:[
+"Lavar as mãos",
+"Usar perfume",
+"Tomar café",
+"Usar celular"
+],
+c:0,
+e:"A lavagem correta das mãos reduz significativamente o risco de contaminação."
+},
+{
+q:"Qual temperatura favorece crescimento de microrganismos?",
+op:[
+"Zona de perigo",
+"Congelamento",
+"Ebulição",
+"Pasteurização"
+],
+c:0,
+e:"A zona de perigo favorece a multiplicação de bactérias."
+},
+{
+q:"Alimentos crus devem ser:",
+op:[
+"Misturados aos cozidos",
+"Armazenados separados",
+"Guardados sem tampa",
+"Deixados fora da geladeira"
+],
+c:1,
+e:"Alimentos crus devem permanecer separados para evitar contaminação."
+}
+];
+let gameRunning=false;
+let currentQuestion=0;
+
+function startGame(){
+document.getElementById("startScreen").classList.add("hidden");
+gameRunning=true;
+spawnObstacle();
+gameLoop();
+}
+
+function spawnObstacle(){
+
+if(!gameRunning) return;
+
+obstacles.push({
+x:Math.random()*320+20,
+y:-100,
+w:55,
+h:70,
+speed:3+Math.random()*2,
+germe:germes[Math.floor(Math.random()*germes.length)]
+});
+
+setTimeout(spawnObstacle,1500);
+}
+
+document.addEventListener("keydown",(e)=>{
+
+if(e.key==="ArrowLeft"){
+player.x-=player.speed*4;
+}
+
+if(e.key==="ArrowRight"){
+player.x+=player.speed*4;
+}
+
+if(player.x<0) player.x=0;
+if(player.x>340) player.x=340;
+
+});
+
+function drawRoad(){
+
+ctx.fillStyle="#616161";
+ctx.fillRect(50,0,300,700);
+
+ctx.strokeStyle="white";
+ctx.lineWidth=5;
+
+for(let i=0;i<700;i+=40){
+
+ctx.beginPath();
+ctx.moveTo(200,i);
+ctx.lineTo(200,i+20);
+ctx.stroke();
+
+}
+
+}
+
+function drawPlayer(){
+
+ctx.fillStyle="#1976d2";
+ctx.fillRect(
+player.x,
+player.y,
+player.w,
+player.h
+);
+
+ctx.fillStyle="white";
+ctx.fillRect(player.x+10,player.y+10,40,20);
+
+}
+
+function drawObstacles(){
+
+ctx.fillStyle="#d32f2f";
+
+obstacles.forEach(o=>{
+
+ctx.fillRect(
+o.x,
+o.y,
+o.w,
+o.h
+);
+
+ctx.fillStyle="white";
+ctx.font="12px Arial";
+ctx.fillText("🦠",o.x+15,o.y+40);
+
+ctx.fillStyle="#d32f2f";
+
+});
+}
+
+function moveObstacles(){
+
+obstacles.forEach(o=>{
+o.y+=o.speed;
+});
+
+obstacles=obstacles.filter(o=>o.y<800);
+
+}
+
+function collision(a,b){
+
+return(
+a.x<b.x+b.w &&
+a.x+a.w>b.x &&
+a.y<b.y+b.h &&
+a.y+a.h>b.y
+);
+
+}
+
+function checkCollisions(){
+
+for(let o of obstacles){
+
+if(collision(player,o)){
+
+gameRunning=false;
+
+showGermeInfo(o.germe);
+
+return;
+}
+
+}
+
+}
+
+function showGermeInfo(germe){
+
+vidas--;
+
+document.getElementById("vidas").innerText=vidas;
+
+document.getElementById("infoTitle").innerHTML=
+"🦠 "+germe.nome;
+
+document.getElementById("infoText").innerHTML=
+germe.texto;
+
+document.getElementById("infoScreen")
+.classList.remove("hidden");
+
+if(vidas<=0){
+
+setTimeout(()=>{
+
+document.getElementById("infoScreen")
+.classList.add("hidden");
+
+document.getElementById("gameOverScreen")
+.classList.remove("hidden");
+
+},3000);
+
+}
+
+}
+
+function closeInfo(){
+
+document.getElementById("infoScreen")
+.classList.add("hidden");
+
+if(vidas<=0) return;
+
+player.x=170;
+obstacles=[];
+
+gameRunning=true;
+
+}
+
+function nextQuestion(){
+
+if(currentQuestion>=perguntas.length){
+
+currentQuestion=0;
+}
+
+const p=perguntas[currentQuestion];
+
+document.getElementById("questionText")
+.innerText=p.q;
+
+document.getElementById("a")
+.innerText="A) "+p.op[0];
+
+document.getElementById("b")
+.innerText="B) "+p.op[1];
+
+document.getElementById("c")
+.innerText="C) "+p.op[2];
+
+document.getElementById("d")
+.innerText="D) "+p.op[3];
+
+document.getElementById("questionScreen")
+.classList.remove("hidden");
+
+gameRunning=false;
+
+}
+
+function answer(op){
+
+const p=perguntas[currentQuestion];
+
+document.getElementById("questionScreen")
+.classList.add("hidden");
+
+if(op===p.c){
+
+semaforos+=2;
+
+document.getElementById("semaforos")
+.innerText=semaforos;
+
+document.getElementById("infoTitle")
+.innerHTML="✅ Correto";
+
+document.getElementById("infoText")
+.innerHTML=
+"Você avançou dois semáforos!";
+
+}else{
+
+vidas--;
+
+document.getElementById("vidas")
+.innerText=vidas;
+
+document.getElementById("infoTitle")
+.innerHTML="❌ Resposta incorreta";
+
+document.getElementById("infoText")
+.innerHTML=p.e;
+
+if(vidas<=0){
+
+document.getElementById("gameOverScreen")
+.classList.remove("hidden");
+return;
+}
+
+}
+
+document.getElementById("infoScreen")
+.classList.remove("hidden");
+
+currentQuestion++;
+
+if(semaforos>=10){
+
+setTimeout(()=>{
+
+document.getElementById("infoScreen")
+.classList.add("hidden");
+
+document.getElementById("victoryScreen")
+.classList.remove("hidden");
+
+},2000);
+
+return;
+}
+
+}
+
+let semaforoTimer=0;
+
+function gameLoop(){
+
+requestAnimationFrame(gameLoop);
+
+if(!gameRunning) return;
+
+ctx.clearRect(0,0,400,700);
+
+drawRoad();
+
+drawPlayer();
+
+drawObstacles();
+
+moveObstacles();
+
+checkCollisions();
+
+semaforoTimer++;
+
+if(semaforoTimer>700){
+
+semaforoTimer=0;
+
+nextQuestion();
+
+}
+
+}
+
+/* CONTROLES TOUCH */
+
+let touchStartX=0;
+
+canvas.addEventListener("touchstart",(e)=>{
+
+touchStartX=e.touches[0].clientX;
+
+});
+
+canvas.addEventListener("touchmove",(e)=>{
+
+let x=e.touches[0].clientX;
+
+if(x<touchStartX){
+
+player.x-=6;
+
+}else{
+
+player.x+=6;
+}
+
+if(player.x<0) player.x=0;
+if(player.x>340) player.x=340;
+
+touchStartX=x;
+
+});
+
+</script>
+
+</body>
+</html>
